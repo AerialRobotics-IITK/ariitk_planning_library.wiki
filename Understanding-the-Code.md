@@ -22,7 +22,8 @@ This class has 3 constructors:
 
 This class consists of functions like white, black ,etc which return constructors having initialised the RGB values corresponding to them .
 
-**Class PathVisualizer**
+# **Class PathVisualizer**
+It is used to visualize the path as the name suggests.
 
 It has the following functions:
 ### > `init` function
@@ -43,6 +44,7 @@ For a non-empty graph it does the following things:
 * It creates a variable `markers` of the message type `visualization_msgs::MarkerArray` and uses this `markers` as the second entry to create a publish map (`publisher_map_`) whose first entry is `topic_name` .
 * The `markers` contains `vertex_marker` and `edge_marker` which are of message type `visualization_msgs::Marker`.
    * `vertex_marker` ,as the name suggests, is used to visualize vertices of the graph.To understand the different initialization of it's fields (which is included in the code) you can have a look at [this](http://docs.ros.org/melodic/api/visualization_msgs/html/msg/Marker.html) .For every unit node of the graph, it copies the values of the three coordinates from it's `position_` variable into a `geometry_msgs::Point` variable and pushes it into the `vertex_marker`. After doing the aforementioned step with every node, it simply pushes `vertex_marker` into `markers`.
+
    * `edge_marker` ,as the name suggests, is used to visualize the edges connecting the nodes of the graph.It initializes different fields of this marker in a similar way as did for `vertex_marker`.
 For every unit node in the graph,it copies the values of the three coordinates  from it's `position_` variable into a `geometry_msgs::Point` variable `start_point` and the coordinates of all of it's neighbours are also copied into variables called `end_point` and pushed into `edge_marker`. Finally the `edge_marker` is pushed into `markers`.
 
@@ -61,24 +63,74 @@ For a non-empty path it does the following things:
 * Eventually `markers` is published after it has been incorporated into `publisher_map_` as done into `visualizeGraph`.
 
 # **Class AStarPlanner**
+This class has a constructor and a few functions which are described below:
 
-### `Constructor AStarPlanner`
+### > `Constructor AStarPlanner`
 
-It has the following functions:
+It initializes some variables,fetches some parameters,creates some publishers,some subscribers and some services and sets up some planners and other functions.
+
+In particular,it does the following things:
+* fetches parameters like `robot_radius` ,`visualize` and `frame_id` from parameter server.
+* creates the following publishers:
+   * `path_marker_pub` to publish the `markers` for visualizing the path.
+   * `sparse_graph_pub` to publish the `markers` for visualizing the graph generated.
+   * `esdf_slice_pub_` to publish  the pointCloud of points of type `pcl::PointXYZI`.
+   * `waypoint_list_pub` to publish the list of points that constitute the path.
+* creates a subscriber `esdf_slice_sub_` to subscribe to the topic on which the slices are being published.
+* creates the following services:
+   * `planner_srv_` which responds when requested to plan the path using `PlannerServiceCallback`.
+   * `path_pub_srv_` which responds when requested to publish the path using `publishPathCallback`.
+* sets the traversability radius which simply means minimum distance from the obstacles that our robot should maintain in order to avoid collisions.
+* sets up the skeleton generator
+* sets up the A* planner
+* sets up the shortener.
 
 ### > `createGraph` function
 
+It takes two points `start` and `end` as it's arguments of the type `Eigen::Vector3d` and then copies them into `Start` and `End` of the type `pcl::PointXYZI`.
+
+It clears the graph `graph_` first so that nothing is inside it beforehand and then pushes `Start` and `End` into it.Then iteratively it pushes all those points from pointCloud whose intensity values are greater than `robot_radius_` into the graph.
+
+Then it clears the `tree_` (which is an Rtree) .For every node of the `graph_` it takes their coordinates and make pairs with their `id_` and pushes them inside the `tree_`.
+
+Then for each node of the `graph_` it does the following things:
+* It creates a vector of a data type which is a pair of a [Point](https://www.boost.org/doc/libs/1_49_0/libs/geometry/doc/html/geometry/reference/models/model_point.html) from boost library and an unsigned integer and calls it `neighbours`.
+* It copies the coordinates of the `position_` of the node into the `Point` and pushes 5 nearest points into `neighbours`.
+* Then for each neighbour from `neighbours` ,if it's `id_` is not equal to the second argument of the neighbour ,then adds into the neighbour field of the node by using the `addNeighbour` function.
+
 ### > `searchPath` function
 
+
 ### >`findPath` function
+This function is used to find the path as the name suggests.
+
+It first creates the graph using `createGraph`, visualize it using `visualizeGraph` and eventually searches the path between the points using `searcPath`.
 
 ### > `generateSparseGraph` function
+This function is used to generate a sparse graph. A sparse graph is a graph in which the number of edges is much less than the possible number of edges.
+
+It first updates the skeleton from layer after removing any pre-existing points in the skeleton.Then it calls the `generateSparseGraph` function which is in `voxblox::SkeletonGenerator` and is different from the `generateSparseGraph` of class `AStarPlanner`.
+
+It then visualizes the graph using `visualization_msgs::MarkerArray` and publishing it using the publisher `sparse_graph_pub_` on the topic `sparse_graph`.
 
 ### > `skeletonize` function
-
+This function is used to make a skeleton from the esdf layer.
+It does the following things:
+* sets the esdf layer.
+* gets the minimum separation angle ( Minimum separation angle between two edges of a sparse graph node in radians) from `getMinSeparationAngle` function and also fetches it from the parameter server.Then it sets that angle.
+* 
+*
 ### > `plannerServiceCallback` function
 
 ### > `publishPathCallback` function
+This funtion is used to publish waypoints of the path searched.
+It creates a variable `pose_array` of the type `geometry_msgs::PoseArray`. For every point in the `last_waypoints_` (a variable of type `mav_msgs::EigenTrajectoryPointVector`) ,it creates a variable `pose_stamped` of type `geometry_msgs::PoseStamped` ,uses the point and the `pose_stamped` to create a pose and finally pushes it inside the `pose_array`.
+
+Finally it publishes the `pose_array` using `waypoint_list_pub_` on the topic `waypoint_list`.
 
 ### > `esdfSliceCallback` function
+It takes a pointcloud and publishes it using the `esdf_slice_pub_` publisher on the `esdf_slice_out` topic.
 
+Then it declares and initializes start and end points of the type `Eigen::Vector3d` and passes them as arguments into `createGraph` to create the graph.
+
+It finally calls the `visualizeGraph` function which visualizes the graph into rviz. 
